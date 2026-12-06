@@ -102,8 +102,10 @@ public class UmsMemberServiceImpl implements UmsMemberService {
         if (!CollectionUtils.isEmpty(memberLevelList)) {
             umsMember.setMemberLevelId(memberLevelList.get(0).getId());
         }
-        memberMapper.insert(umsMember);
+        umsMember.setGrowth(0);
         umsMember.setPassword(null);
+        memberMapper.insert(umsMember);
+        umsMember.setIntegration(0);
     }
 
     @Override

@@ -220,6 +220,10 @@ public class OmsPortalOrderServiceImpl implements OmsPortalOrderService {
             order.setAutoConfirmDay(orderSettings.get(0).getConfirmOvertime());
         }
         // TODO: 2018/9/3 bill_*,delivery_*
+        //insert之前setUseIntegration
+        if (orderParam.getUseIntegration() != null) {
+            order.setUseIntegration(orderParam.getUseIntegration());
+        }
         //插入order表和order_item表
         orderMapper.insert(order);
         for (OmsOrderItem orderItem : orderItemList) {
@@ -233,7 +237,6 @@ public class OmsPortalOrderServiceImpl implements OmsPortalOrderService {
         }
         //如使用积分需要扣除积分
         if (orderParam.getUseIntegration() != null) {
-            order.setUseIntegration(orderParam.getUseIntegration());
             if(currentMember.getIntegration()==null){
                 currentMember.setIntegration(0);
             }
