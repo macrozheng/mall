@@ -16,6 +16,8 @@ import java.util.List;
 @Getter
 @Setter
 public class ConfirmOrderResult {
+    @Schema(title = "订单幂等Token")
+    private String orderToken;
     @Schema(title = "包含优惠信息的购物车信息")
     private List<CartPromotionItem> cartPromotionItemList;
     @Schema(title = "用户收货地址列表")

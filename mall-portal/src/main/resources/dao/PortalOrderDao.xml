@@ -88,4 +88,20 @@
             #{item.productSkuId}
         </foreach>
     </update>
+    <update id="lockStock">
+        UPDATE pms_sku_stock
+        SET lock_stock = lock_stock + #{quantity}
+        WHERE id = #{skuId}
+            AND stock - lock_stock &gt;= #{quantity}
+    </update>
+    <update id="cancelIfUnpaid">
+        UPDATE oms_order
+        SET status = 4, modify_time = NOW()
+        WHERE id = #{orderId} AND status = 0 AND delete_status = 0
+    </update>
+    <update id="Long orderId, Integer payType">
+        UPDATE oms_order
+        SET status=1, payment_time=NOW(), pay_type=#{payType}
+        WHERE id=#{orderId} AND status=0
+    </update>
 </mapper>

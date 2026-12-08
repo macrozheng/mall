@@ -3255,3 +3255,13 @@ INSERT INTO `ums_role_resource_relation` VALUES (247, 1, 31);
 INSERT INTO `ums_role_resource_relation` VALUES (248, 1, 32);
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+ALTER TABLE oms_order      ADD UNIQUE KEY uk_order_sn (order_sn);
+ALTER TABLE oms_order      ADD INDEX idx_member_status (member_id, status, create_time);
+ALTER TABLE oms_order_item ADD INDEX idx_order_id (order_id);
+ALTER TABLE pms_sku_stock  ADD INDEX idx_product_id (product_id);
+ALTER TABLE oms_cart_item  ADD INDEX idx_member (member_id, delete_status);
+
+ALTER TABLE sms_coupon_history ADD INDEX idx_order_id (order_id);
+
+SHOW INDEX FROM oms_order;

@@ -13,6 +13,8 @@ import java.util.List;
 @Data
 @EqualsAndHashCode
 public class OrderParam {
+    @Schema(title = "幂等Token")
+    private String idempotentToken;
     @Schema(title = "收货地址ID")
     private Long memberReceiveAddressId;
     @Schema(title = "优惠券ID")
