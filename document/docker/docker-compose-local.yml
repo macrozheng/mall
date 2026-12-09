@@ -1,0 +1,172 @@
+# =============================================================================
+# mall 本地开发中间件（Windows + Docker Desktop 友好版）
+# 与上游 document/docker/docker-compose-env.yml 的区别：
+#   1. 用 named volume 替代 /mydata/* 这种 Linux 绝对路径（Windows 上会失败）
+#   2. 新增 RocketMQ（namesrv + broker + dashboard）—— 本次改造必需
+#   3. RabbitMQ 已被 RocketMQ 取代（服务块保留为注释，需要时可恢复）；Elasticsearch 走 profile
+#      - MySQL 占用标准端口 3306（本机 MySQL80 已停用），application-dev.yml 无需修改
+#      - broker.conf 的 brokerIP1 必须填宿主机局域网 IP，否则 rocketmq-dashboard 连不上 broker
+#   4. 去掉 nginx / logstash / kibana / minio（本地改造用不到）
+#   5. RocketMQ 容器以 root 运行（user: "0:0"），规避命名卷属主导致的 exit 253
+# 用法（在仓库根目录执行）：
+#   docker compose -f document/docker/docker-compose-local.yml up -d                          # 默认：mysql + redis + mongo + rocketmq（不再含 RabbitMQ）
+
+#   docker compose -f document/docker/docker-compose-local.yml --profile search up -d         # 额外起 Elasticsearch（跑 mall-search 时）
+#   docker compose -f document/docker/docker-compose-local.yml ps                            # 看状态
+#   docker compose -f document/docker/docker-compose-local.yml down                          # 停止（保留数据）
+#   docker compose -f document/docker/docker-compose-local.yml down -v                       # 停止并删数据卷（会丢库，慎用）
+# =============================================================================
+
+name: mall-local
+
+services:
+  # ---------------------------------------------------------------- Redis
+  # mall-portal / mall-admin 都用 db0，无密码（与 application-dev.yml 一致）
+  redis:
+    image: redis:7
+    container_name: mall-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ---------------------------------------------------------------- MongoDB
+  # mall-portal 的浏览足迹 / 收藏 / 品牌关注（MongoRepository）
+  # 注意：Spring Data MongoDB 会自动建库建集合，无需初始化脚本
+  mongo:
+    image: mongo:6
+    container_name: mall-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- RocketMQ
+  # 本地内存有限，必须显式限制 JVM 堆，否则默认 4G/8G 直接拖死电脑
+  # 【坑】镜像默认以 uid=3000(rocketmq) 运行，而 Docker 新建的命名卷属主是 root，
+  # 会导致 broker 无法写 store/logs，容器以 exit 253 反复重启且日志为空。
+  # 本地开发直接用 root 运行最省事（生产应改为 chown 卷目录给 3000:3000）。
+  rocketmq-namesrv:
+    image: apache/rocketmq:4.9.7
+    container_name: mall-rocketmq-namesrv
+    user: "0:0"
+    command: sh mqnamesrv
+    ports:
+      - "9876:9876"
+    environment:
+      - JAVA_OPT_EXT=-server -Xms256m -Xmx256m -Xmn128m
+    volumes:
+      - rocketmq-namesrv-logs:/home/rocketmq/logs
+    restart: unless-stopped
+
+  rocketmq-broker:
+    image: apache/rocketmq:4.9.7
+    container_name: mall-rocketmq-broker
+    user: "0:0"          # 同上：避免 root 属主的卷导致写 store 失败（exit 253）
+    depends_on:
+      - rocketmq-namesrv
+    # -c 指定挂载进来的 broker.conf，-n 指定 nameserver
+    command: sh mqbroker -c /home/rocketmq/conf/broker.conf -n rocketmq-namesrv:9876
+    ports:
+      - "10909:10909"   # VIP 通道（客户端应关闭，见 application.yml 的 send-message-with-vip-channel）
+      - "10911:10911"   # 主端口
+      - "10912:10912"   # HA
+    environment:
+      - JAVA_OPT_EXT=-server -Xms512m -Xmx512m -Xmn256m
+    volumes:
+      - ./rocketmq/broker.conf:/home/rocketmq/conf/broker.conf:ro
+      - rocketmq-broker-store:/home/rocketmq/store
+      - rocketmq-broker-logs:/home/rocketmq/logs
+    restart: unless-stopped
+
+  # 访问 http://localhost:8088
+  # 注意：上游 mall-admin 占用 8080，所以这里映射到 8088
+  rocketmq-dashboard:
+    image: apacherocketmq/rocketmq-dashboard:latest
+    container_name: mall-rocketmq-dashboard
+    depends_on:
+      - rocketmq-namesrv
+    ports:
+      # 新版 dashboard 镜像内部监听 8082（不是 8080），宿主机映射 8088 以避开 mall-admin 的 8080
+      - "8088:8082"
+    environment:
+      - JAVA_OPTS=-Drocketmq.namesrv.addr=rocketmq-namesrv:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- MySQL
+  # 本机 MySQL80 已停用并改为手动启动，所以这里直接占用标准端口 3306，
+  # 这样 application-dev.yml 不需要任何修改（root/root 与项目默认配置一致）。
+  # 首次启动会自动执行 document/sql/mall.sql（挂到 initdb 目录）；
+  # 数据卷已存在时不会再执行 initdb，需要重导时用 down -v 后重新 up。
+  mysql:
+    image: mysql:8.0
+    container_name: mall-mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: mall
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../sql:/docker-entrypoint-initdb.d:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  #   # ---------------------------------------------------------------- RabbitMQ（第 1 章改造前需要）
+  #   # 必须建 vhost /mall + 账号 mall/mall，否则 mall-portal 启动时连不上
+  #   # 管理台 http://localhost:15672
+  #   rabbitmq:
+  #     profiles: ["legacy"]
+  #     image: rabbitmq:3.9.11-management
+  #     container_name: mall-rabbitmq
+  #     environment:
+  #       RABBITMQ_DEFAULT_USER: mall
+  #       RABBITMQ_DEFAULT_PASS: mall
+  #       RABBITMQ_DEFAULT_VHOST: /mall
+  #     ports:
+  #       - "5672:5672"
+  #       - "15672:15672"
+  #     volumes:
+  #       - rabbitmq-data:/var/lib/rabbitmq
+  #     restart: unless-stopped
+  # ---------------------------------------------------------------- Elasticsearch（仅 mall-search 需要，可忽略）
+  elasticsearch:
+    profiles: ["search"]
+    image: elasticsearch:7.17.3
+    container_name: mall-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      - TZ=Asia/Shanghai
+    ports:
+      - "9200:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  mongo-data:
+  rocketmq-namesrv-logs:
+  rocketmq-broker-store:
+  rocketmq-broker-logs:
+  mysql-data:
+  # rabbitmq-data:   # 保留声明，将来恢复 RabbitMQ 时取消注释
+  es-data:
