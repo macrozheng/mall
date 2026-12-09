@@ -63,6 +63,24 @@
         </foreach>
         AND `status` = 1
     </update>
+    <update id="closeIfClosable">
+        UPDATE oms_order
+        SET status = 4, modify_time = NOW()
+        WHERE id = #{id}
+          AND status IN (0, 1)
+          AND delete_status = 0
+    </update>
+    <update id="releaseSkuStockLock">
+        UPDATE pms_sku_stock
+        SET lock_stock = lock_stock - #{quantity}
+        WHERE id = #{skuId}
+          AND lock_stock &gt;= #{quantity}
+    </update>
+    <update id="addIntegration">
+        UPDATE ums_member
+        SET integration = IFNULL(integration, 0) + #{delta}
+        WHERE id = #{id}
+    </update>
     <select id="getDetail" resultMap="orderDetailResultMap">
         SELECT o.*,
             oi.id item_id,
@@ -87,4 +105,17 @@
             o.id = #{id}
         ORDER BY oi.id ASC,oh.create_time DESC
     </select>
+    <!-- 按 order_id 精确回滚优惠券：幂等（只有 use_status=1 才更新），不会退错别的订单用的券 -->
+    <update id="refundCouponByOrderId">
+        UPDATE sms_coupon_history
+        SET use_status = 0, use_time = NULL
+        WHERE order_id = #{orderId} AND use_status = 1
+    </update>
+
+    <!-- 券模板的已使用数量回退（原实现漏了，导致"已使用 N 张"虚高） -->
+    <update id="decrementCouponUseCount">
+        UPDATE sms_coupon
+        SET use_count = use_count - 1
+        WHERE id = #{couponId} AND use_count &gt; 0
+    </update>
 </mapper>

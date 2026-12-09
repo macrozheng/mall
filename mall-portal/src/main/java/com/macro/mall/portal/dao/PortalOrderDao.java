@@ -37,4 +37,20 @@ public interface PortalOrderDao {
      */
     int releaseSkuStockLock(@Param("itemList") List<OmsOrderItem> orderItemList);
 
+    /**
+     * 锁定库存
+     */
+    int lockStock(@Param("skuId") Long skuId,@Param("quantity") Integer quantity);
+
+    /**
+     * 关闭超时未支付订单
+     */
+    int cancelIfUnpaid(@Param("orderId") Long orderId);
+
+    /**
+     * 更新订单状态为已支付
+     */
+    int updateStatusIfUnpaid(@Param("orderId") Long orderId, @Param("payType") Integer payType);
+
+
 }

@@ -50,4 +50,21 @@
             AND NOW() > c.end_time
         </if>
     </select>
+    <!-- 核销：未使用 -> 已使用，并回填 order_id/order_sn（ORDER BY + LIMIT 只能手写 XML） -->
+    <update id="consumeByOrder">
+        UPDATE sms_coupon_history
+        SET use_status = 1, use_time = NOW(), order_id = #{orderId}, order_sn = #{orderSn}
+        WHERE coupon_id = #{couponId}
+          AND member_id = #{memberId}
+          AND use_status = 0
+        ORDER BY id
+        LIMIT 1
+    </update>
+
+    <!-- 回滚：按 order_id 精确恢复为未使用（幂等：use_status=1 才更新） -->
+    <update id="refundByOrderId">
+        UPDATE sms_coupon_history
+        SET use_status = 0, use_time = NULL
+        WHERE order_id = #{orderId} AND use_status = 1
+    </update>
 </mapper>
