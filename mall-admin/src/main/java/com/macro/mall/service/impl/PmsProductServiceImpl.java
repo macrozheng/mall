@@ -3,6 +3,8 @@ package com.macro.mall.service.impl;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.github.pagehelper.PageHelper;
+import com.macro.mall.common.constant.RedisKeyConst;
+import com.macro.mall.common.service.RedisService;
 import com.macro.mall.dao.*;
 import com.macro.mall.dto.PmsProductParam;
 import com.macro.mall.dto.PmsProductQueryParam;
@@ -64,6 +66,8 @@ public class PmsProductServiceImpl implements PmsProductService {
     private PmsProductDao productDao;
     @Autowired
     private PmsProductVertifyRecordDao productVertifyRecordDao;
+    @Autowired
+    private RedisService redisService;
 
     @Override
     public int create(PmsProductParam productParam) {
@@ -156,6 +160,7 @@ public class PmsProductServiceImpl implements PmsProductService {
         prefrenceAreaExample.createCriteria().andProductIdEqualTo(id);
         prefrenceAreaProductRelationMapper.deleteByExample(prefrenceAreaExample);
         relateAndInsertList(prefrenceAreaProductRelationDao, productParam.getPrefrenceAreaProductRelationList(), id);
+        redisService.del(RedisKeyConst.PRODUCT_DETAIL_PREFIX + id.toString());
         count = 1;
         return count;
     }
@@ -249,6 +254,7 @@ public class PmsProductServiceImpl implements PmsProductService {
             list.add(record);
         }
         productVertifyRecordDao.insertList(list);
+        evictDetailCache(ids);
         return count;
     }
 
@@ -258,7 +264,9 @@ public class PmsProductServiceImpl implements PmsProductService {
         record.setPublishStatus(publishStatus);
         PmsProductExample example = new PmsProductExample();
         example.createCriteria().andIdIn(ids);
-        return productMapper.updateByExampleSelective(record, example);
+        int count = productMapper.updateByExampleSelective(record, example);
+        evictDetailCache(ids);
+        return count;
     }
 
     @Override
@@ -267,7 +275,9 @@ public class PmsProductServiceImpl implements PmsProductService {
         record.setRecommandStatus(recommendStatus);
         PmsProductExample example = new PmsProductExample();
         example.createCriteria().andIdIn(ids);
-        return productMapper.updateByExampleSelective(record, example);
+        int count = productMapper.updateByExampleSelective(record, example);
+        evictDetailCache(ids);
+        return count;
     }
 
     @Override
@@ -276,7 +286,9 @@ public class PmsProductServiceImpl implements PmsProductService {
         record.setNewStatus(newStatus);
         PmsProductExample example = new PmsProductExample();
         example.createCriteria().andIdIn(ids);
-        return productMapper.updateByExampleSelective(record, example);
+        int count = productMapper.updateByExampleSelective(record, example);
+        evictDetailCache(ids);
+        return count;
     }
 
     @Override
@@ -285,7 +297,23 @@ public class PmsProductServiceImpl implements PmsProductService {
         record.setDeleteStatus(deleteStatus);
         PmsProductExample example = new PmsProductExample();
         example.createCriteria().andIdIn(ids);
-        return productMapper.updateByExampleSelective(record, example);
+        int count = productMapper.updateByExampleSelective(record, example);
+        evictDetailCache(ids);
+        return count;
+    }
+
+    /**
+     * 清除商品详情缓存
+     * 说明：后台任何"会改变前台展示内容"的动作都要调用（编辑/上下架/删除/审核/推荐/新品）
+     * key 前缀常量放在 mall-common，保证与 mall-portal 使用完全相同的 key
+     */
+    private void evictDetailCache(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        for (Long id : ids) {
+            redisService.del(RedisKeyConst.PRODUCT_DETAIL_PREFIX + id);
+        }
     }
 
     @Override
