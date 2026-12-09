@@ -26,12 +26,6 @@ spring:
       port: 6379 # Redis服务器连接端口
       password: # Redis服务器连接密码（默认为空）
       timeout: 300ms # 连接超时时间（毫秒）
-  rabbitmq:
-    host: rabbit
-    port: 5672
-    virtual-host: /mall
-    username: mall
-    password: mall
 
 mongo:
   insert:
