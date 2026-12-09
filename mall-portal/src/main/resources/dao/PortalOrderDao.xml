@@ -99,7 +99,7 @@
         SET status = 4, modify_time = NOW()
         WHERE id = #{orderId} AND status = 0 AND delete_status = 0
     </update>
-    <update id="Long orderId, Integer payType">
+    <update id="updateStatusIfUnpaid">
         UPDATE oms_order
         SET status=1, payment_time=NOW(), pay_type=#{payType}
         WHERE id=#{orderId} AND status=0
