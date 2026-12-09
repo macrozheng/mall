@@ -70,9 +70,16 @@ mongo:
   insert:
     sqlEnable: true # 用于控制是否通过数据库数据来插入mongo
 
-# 消息队列定义
-rabbitmq:
-  queue:
-    name:
-      cancelOrder: cancelOrderQueue
+rocketmq:
+  name-server: localhost:9876
+  producer:
+    group: mall-portal-order-producer
+    send-message-timeout: 3000
+    send-message-with-vip-channel: false
+
+mq:
+  order:
+    topic: mall-order-cancel-topic
+    consumer-group: mall-portal-order-cancel-consumer
+    delay-level: 18        # 生产值：18=2h，对齐 normal_order_overtime=120min
 

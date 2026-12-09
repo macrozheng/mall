@@ -1,14 +1,15 @@
 package com.macro.mall.portal.component;
 
-import com.macro.mall.portal.domain.QueueEnum;
+
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.apache.rocketmq.spring.support.RocketMQHeaders;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.AmqpException;
-import org.springframework.amqp.core.AmqpTemplate;
-import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.support.MessageBuilder;
 
 /**
  * 取消订单消息的发送者
@@ -18,18 +19,23 @@ import org.springframework.stereotype.Component;
 public class CancelOrderSender {
     private static final Logger LOGGER = LoggerFactory.getLogger(CancelOrderSender.class);
     @Autowired
-    private AmqpTemplate amqpTemplate;
+    private RocketMQTemplate rocketMQTemplate;
 
+    @Value("${mq.order.topic}")
+    private String topic;
+
+    @Value("${mq.order.delay-level}")
+    private Integer delayLevel;
+
+    /**
+     *
+     * @param orderId      订单id（也是消息 keys，便于 dashboard 检索）
+     * @param delayTimes   保留参数（RocketMQ 4.x 只能用固定级别，按 delay-level 走）
+     *      */
     public void sendMessage(Long orderId,final long delayTimes){
-        //给延迟队列发送消息
-        amqpTemplate.convertAndSend(QueueEnum.QUEUE_TTL_ORDER_CANCEL.getExchange(), QueueEnum.QUEUE_TTL_ORDER_CANCEL.getRouteKey(), orderId, new MessagePostProcessor() {
-            @Override
-            public Message postProcessMessage(Message message) throws AmqpException {
-                //给消息设置延迟毫秒值
-                message.getMessageProperties().setExpiration(String.valueOf(delayTimes));
-                return message;
-            }
-        });
-        LOGGER.info("send orderId:{}",orderId);
+        Message<Long> message = MessageBuilder.withPayload(orderId)
+                .setHeader(RocketMQHeaders.KEYS, String.valueOf(orderId))
+                .build();
+        rocketMQTemplate.syncSend(topic, message, 3000, delayLevel);
     }
 }

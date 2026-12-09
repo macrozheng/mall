@@ -38,8 +38,9 @@
         </dependency>
         <!--集成消息队列-->
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-amqp</artifactId>
+            <groupId>org.apache.rocketmq</groupId>
+            <artifactId>rocketmq-spring-boot-starter</artifactId>
+            <version>2.3.6</version>
         </dependency>
         <!--支付宝支付Java SDK-->
         <dependency>
