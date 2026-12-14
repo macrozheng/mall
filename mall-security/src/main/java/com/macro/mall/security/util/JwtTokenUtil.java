@@ -3,6 +3,7 @@ package com.macro.mall.security.util;
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.jwt.JWTUtil;
+import cn.hutool.jwt.signers.JWTSignerUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -58,8 +59,9 @@ public class JwtTokenUtil {
      */
     private Map<String, Object> getPayloadFromToken(String token) {
         try {
-            // 验证token签名
-            if (!JWTUtil.verify(token, getSigningKey())) {
+            // 验证token签名：必须固定使用 HS256 验签，不能让 token 头里的 alg
+            // 决定算法，否则 {"alg":"none"} 的无签名 token 也会被接受
+            if (!JWTUtil.verify(token, JWTSignerUtil.hs256(getSigningKey()))) {
                 LOGGER.info("JWT签名验证失败:{}", token);
                 return null;
             }
@@ -110,7 +112,8 @@ public class JwtTokenUtil {
             }
             Object exp = payload.get("exp");
             if (exp == null) {
-                return false;
+                // 没有过期时间的 token 一律视为已失效，避免伪造 token 永不过期
+                return true;
             }
             long expTime = exp instanceof Long ? (Long) exp : ((Number) exp).longValue();
             return expTime < System.currentTimeMillis();
