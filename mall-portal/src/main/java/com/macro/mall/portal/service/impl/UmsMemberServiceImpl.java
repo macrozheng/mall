@@ -28,9 +28,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
+import java.security.SecureRandom;
 import java.util.Date;
 import java.util.List;
-import java.util.Random;
 
 /**
  * 会员管理Service实现类
@@ -39,6 +39,7 @@ import java.util.Random;
 @Service
 public class UmsMemberServiceImpl implements UmsMemberService {
     private static final Logger LOGGER = LoggerFactory.getLogger(UmsMemberServiceImpl.class);
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     @Autowired
     private PasswordEncoder passwordEncoder;
     @Autowired
@@ -110,9 +111,8 @@ public class UmsMemberServiceImpl implements UmsMemberService {
     public String generateAuthCode(String telephone) {
         // 此处使用模拟生成验证码逻辑，真实环境应接入短信服务，可使用SMS4J来实现
         StringBuilder sb = new StringBuilder();
-        Random random = new Random();
         for(int i=0;i<6;i++){
-            sb.append(random.nextInt(10));
+            sb.append(SECURE_RANDOM.nextInt(10));
         }
         memberCacheService.setAuthCode(telephone,sb.toString());
         return sb.toString();
