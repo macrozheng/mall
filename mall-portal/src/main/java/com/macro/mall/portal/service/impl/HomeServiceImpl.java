@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 
@@ -109,13 +110,13 @@ public class HomeServiceImpl implements HomeService {
             //获取当前秒杀场次
             SmsFlashPromotionSession flashPromotionSession = getFlashPromotionSession(now);
             if (flashPromotionSession != null) {
-                homeFlashPromotion.setStartTime(flashPromotionSession.getStartTime());
-                homeFlashPromotion.setEndTime(flashPromotionSession.getEndTime());
+                homeFlashPromotion.setStartTime(onPromotionDay(now, flashPromotionSession.getStartTime()));
+                homeFlashPromotion.setEndTime(onPromotionDay(now, flashPromotionSession.getEndTime()));
                 //获取下一个秒杀场次
-                SmsFlashPromotionSession nextSession = getNextFlashPromotionSession(homeFlashPromotion.getStartTime());
+                SmsFlashPromotionSession nextSession = getNextFlashPromotionSession(flashPromotionSession.getStartTime());
                 if(nextSession!=null){
-                    homeFlashPromotion.setNextStartTime(nextSession.getStartTime());
-                    homeFlashPromotion.setNextEndTime(nextSession.getEndTime());
+                    homeFlashPromotion.setNextStartTime(onPromotionDay(now, nextSession.getStartTime()));
+                    homeFlashPromotion.setNextEndTime(onPromotionDay(now, nextSession.getEndTime()));
                 }
                 //获取秒杀商品
                 List<FlashPromotionProduct> flashProductList = homeDao.getFlashProductList(flashPromotion.getId(), flashPromotionSession.getId());
@@ -123,6 +124,19 @@ public class HomeServiceImpl implements HomeService {
             }
         }
         return homeFlashPromotion;
+    }
+
+    // 场次只保存每日时刻（SQL TIME），首页返回当前活动日的完整时间。
+    private Date onPromotionDay(Date date, Date time) {
+        if (time == null) {
+            return null;
+        }
+        Calendar day = Calendar.getInstance();
+        day.setTime(date);
+        Calendar session = Calendar.getInstance();
+        session.setTime(time);
+        session.set(day.get(Calendar.YEAR), day.get(Calendar.MONTH), day.get(Calendar.DAY_OF_MONTH));
+        return session.getTime();
     }
 
     //获取下一个场次信息
